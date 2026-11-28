@@ -256,3 +256,40 @@ tbody th>small{font-size:13px}
 .iti__search-input{font-size:16px;padding:8px 12px;font-family:var(--font)}
 .iti__country.iti__highlight{background-color:#ece5d8}
 @media(max-width:600px){.dialog-content .lf__msg span{font-size:13px;padding:0 4px}}
+
+/* Compact enquiry dialog (28.11.2026): fits the screen without scrolling on laptops and phones */
+dialog:focus{outline:none}
+#lead-selection[hidden]{display:none}
+.lead-dialog{width:860px;max-height:calc(100svh - 32px)}
+.lead-dialog[open]{grid-template-columns:1fr 1.25fr}
+.lead-dialog .dialog-photo{min-height:0}
+.lead-dialog .dialog-photo>.dialog-logo{bottom:26px;left:28px;width:112px}
+.lead-dialog .dialog-content{padding:30px 36px 28px}
+.lead-dialog .dialog-content h2{font-size:31px;line-height:1.08;margin:10px 0 0}
+.lead-dialog #lead-selection{margin:10px 0 0;font-size:14px}
+.lead-dialog .preview-notice{margin:14px 0 0!important;padding:7px 12px;font-size:12px!important;line-height:1.45}
+.lead-dialog .lf__field{margin-top:12px}
+.lead-dialog .lf__field>label,.lead-dialog .lf__field legend{margin-bottom:5px;font-size:13px}
+.lead-dialog .lf__field input[type=text],.lead-dialog .lf__field input[type=email],.lead-dialog .lf__field input[type=tel]{height:46px}
+.lead-dialog .lf__msg span{min-height:42px}
+.lead-dialog .lf .button-full{margin-top:18px}
+.lead-dialog .form-status{margin-top:10px;padding:8px 12px}
+@media(max-width:600px){
+.lead-dialog{max-width:calc(100vw - 16px);max-height:calc(100svh - 16px)}
+.lead-dialog .dialog-close{top:4px;right:4px}
+.lead-dialog .dialog-content{padding:18px 18px 18px}
+.lead-dialog .dialog-content h2{font-size:25px;margin-top:6px}
+.lead-dialog .preview-notice{margin-top:10px!important;padding:6px 10px;font-size:12px!important}
+.lead-dialog .lf__field{margin-top:10px}
+.lead-dialog .lf__field>label,.lead-dialog .lf__field legend{margin-bottom:4px}
+.lead-dialog .lf__field input[type=text],.lead-dialog .lf__field input[type=email],.lead-dialog .lf__field input[type=tel]{height:44px}
+.lead-dialog .lf__msg span{min-height:40px}
+.lead-dialog .lf .button-full{margin-top:14px}
+}
+@media(max-width:600px) and (max-height:620px){
+.lead-dialog .dialog-content>.eyebrow{display:none}
+.lead-dialog .dialog-content h2{font-size:22px;margin-top:0;padding-right:36px}
+.lead-dialog .lf__field{margin-top:8px}
+.lead-dialog .dialog-content{padding:14px 16px}
+.lead-dialog #lead-selection{margin-top:6px}
+}

@@ -99,9 +99,17 @@
   menuButton.addEventListener('click',()=>setMenu(menu.hidden));
   menu.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){setMenu(false);menuButton.focus();}});
+  // The apartment line shows only when the form is opened from an apartment card or from the calculator.
+  let leadUnit = false;
   function openDialog(dialog, trigger) {
     setMenu(false); opener=trigger;
+    if (dialog.id === 'lead-dialog') {
+      leadUnit = !!trigger && (trigger.hasAttribute('data-unit-pick') || !!trigger.closest('#payment'));
+      el('lead-selection').hidden = !leadUnit;
+    }
     dialog.showModal();document.body.classList.add('locked');
+    dialog.focus({ preventScroll: true }); // the dialog itself takes focus, so the close button shows no ring
+    document.dispatchEvent(new Event('reef:dialog'));
   }
   document.querySelectorAll('[data-enquire]').forEach(button=>button.addEventListener('click',()=>openDialog(el('lead-dialog'),button)));
   document.querySelector('[data-privacy]').addEventListener('click',event=>openDialog(el('privacy-dialog'),event.currentTarget));
@@ -111,7 +119,7 @@
       const rect=dialog.getBoundingClientRect();
       if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))dialog.close();
     });
-    dialog.addEventListener('close',()=>{document.body.classList.remove('locked');if(opener)opener.focus();});
+    dialog.addEventListener('close',()=>{document.body.classList.remove('locked');if(opener)opener.focus({preventScroll:true});document.dispatchEvent(new Event('reef:dialog'));});
   });
   // Enquiry form, fields and phone mask as in landing-v3: intl-tel-input with the country guessed from the IP
   // (cached for a week), strict number check, live re-validation after the first error. No messenger choice.
@@ -132,6 +140,22 @@
     const get = (url, key) => fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => save(j[key]));
     return get('https://ipapi.co/json/', 'country_code').catch(() => get('https://get.geojs.io/v1/ip/country.json', 'country')).catch(() => null);
   };
+  const ITI = 'https://cdn.jsdelivr.net/npm/intl-tel-input@24.8.2/build/';
+  let itiReady = null;
+  function warmForm() {
+    const photo = document.querySelector('.dialog-photo img');
+    if (photo) photo.loading = 'eager';
+    if (!itiReady) {
+      const css = document.createElement('link'), js = document.createElement('script');
+      css.rel = 'stylesheet'; css.href = ITI + 'css/intlTelInput.min.css';
+      js.src = ITI + 'js/intlTelInput.min.js';
+      const loaded = node => new Promise((ok, fail) => { node.onload = ok; node.onerror = fail; });
+      itiReady = Promise.all([loaded(css), loaded(js)]).catch(() => { itiReady = null; });
+      document.querySelector('link[href^="style.css"]').before(css); // our overrides stay after it
+      document.head.append(js);
+    }
+    return itiReady;
+  }
   function phoneMask() {
     if (iti || !window.intlTelInput) return;
     iti = window.intlTelInput(phoneInput, {
@@ -150,7 +174,11 @@
   el('lead-dialog').addEventListener('cancel', event => {
     if (document.querySelector('.iti__dropdown-content:not(.iti__hide)')) event.preventDefault(); // Esc closes the country list first
   });
-  document.querySelectorAll('[data-enquire]').forEach(button => button.addEventListener('click', phoneMask));
+  document.querySelectorAll('[data-enquire]').forEach(button => {
+    // The mask (and its country lookup by IP) starts only when the form is opened; the files are fetched earlier.
+    button.addEventListener('click', () => { const ready = warmForm(); if (ready) ready.then(phoneMask); });
+    ['pointerenter', 'touchstart', 'focus'].forEach(type => button.addEventListener(type, warmForm, { once: true, passive: true }));
+  });
   function validate(field) {
     const fields = field ? [field] : [...leadForm.querySelectorAll('.lf__field')];
     let ok = true;
@@ -195,7 +223,7 @@
     }
     const phone = (iti && iti.getNumber()) || phoneInput.value.replace(/\D/g, '');
     if (window.fbq && phone !== lastLead) {
-      fbq('track', 'Lead', { content_name: data.units[selected].name, content_category: 'apartment' });
+      fbq('track', 'Lead', leadUnit ? { content_name: data.units[selected].name, content_category: 'apartment' } : { content_category: 'apartment' });
       lastLead = phone;
     }
     status.textContent = text('Nothing was sent. Sales enquiries are not connected in this preview.', 'Ничего не отправлено. В этой версии приём заявок пока не подключён.');
@@ -213,42 +241,77 @@
   }
   if('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches){
     const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('in-view');observer.unobserve(entry.target);}}),{threshold:.08});
-    document.querySelectorAll('.intro-grid,.included,.tile,.resort-gallery,.milestones,.rental-grid,.developer-grid,.questions>div:first-child').forEach(node=>{
+    document.querySelectorAll('.intro-grid,.included,.milestones,.rental-grid,.developer-grid,.questions>div:first-child').forEach(node=>{
       node.classList.add('reveal'); if(node.getBoundingClientRect().top<innerHeight)node.classList.add('in-view');else observer.observe(node);
     });
     document.documentElement.classList.add('motion-ready');
   }
-  // Background videos: wide cut on desktop, vertical cut on phones, paused off screen.
+  // Background videos: wide cut on desktop, vertical cut on phones, paused off screen and behind dialogs.
   // Nothing is downloaded with reduced motion or Save-Data: the first frame stays underneath as a poster.
-  // The hero starts after the page has loaded: HEVC where the browser decodes it natively (Safari, iPhone,
-  // Chrome with hardware HEVC), H.264 elsewhere. The sunset video loads only when its block is near the screen.
+  // Each file is downloaded whole at low priority before it starts, so it never stalls mid-loop and does not
+  // hold up the photos. The hero goes first, after the page has loaded (HEVC where the browser decodes it
+  // natively, H.264 elsewhere); the sunset video follows when its block is within about two screens.
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData = navigator.connection && navigator.connection.saveData;
   const phone = matchMedia('(max-width: 700px)');
-  function loopVideo(video, ext, margin) {
-    if (!video) return;
-    let visible = false;
+  const files = {};
+  const download = url => files[url] || (files[url] = fetch(url, { priority: 'low' })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    .then(blob => URL.createObjectURL(blob))
+    .catch(error => { delete files[url]; throw error; }));
+  const loaded = new Promise(ok => document.readyState === 'complete' ? ok() : addEventListener('load', ok, { once: true }))
+    .then(() => new Promise(ok => setTimeout(ok, 300)));
+  const players = [];
+  function loopVideo(video, ext, after, ahead) {
+    if (!video) return Promise.resolve();
+    let visible = false, wanted = '';
     const source = () => (phone.matches ? video.dataset.mobile : video.dataset.desktop) + ext;
-    const play = () => { const p = video.play(); if (p) p.catch(() => {}); };
+    const play = () => {
+      if (!visible || !video.getAttribute('src') || document.querySelector('dialog[open]')) return;
+      const p = video.play(); if (p) p.catch(() => {});
+    };
+    let done;
+    const finished = new Promise(ok => { done = ok; });
     const load = () => {
-      if (video.getAttribute('src') === source()) return;
-      video.classList.remove('is-playing');
-      video.src = source();
+      const url = source();
+      if (wanted === url) return;
+      wanted = url;
+      after.then(() => download(url)).then(blobUrl => {
+        if (wanted !== url) return;
+        video.classList.remove('is-playing');
+        video.src = blobUrl; play();
+      }).catch(() => { if (wanted === url) wanted = ''; }).finally(done);
     };
     video.addEventListener('playing', () => video.classList.add('is-playing'));
+    // Not near the screen at first (the page was opened further down): the next video need not wait for this one.
+    new IntersectionObserver(([entry]) => { if (entry.isIntersecting) load(); else if (!wanted) done(); }, { rootMargin: ahead }).observe(video.parentElement);
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      if (visible) { load(); play(); } else video.pause();
-    }, { rootMargin: margin }).observe(video.parentElement);
-    phone.addEventListener('change', () => { if (video.getAttribute('src')) { load(); if (visible) play(); } });
+      if (visible) play(); else video.pause();
+    }).observe(video.parentElement);
+    phone.addEventListener('change', () => { if (wanted) { wanted = ''; load(); } });
+    players.push({ video, play });
+    return finished;
   }
+  document.addEventListener('reef:dialog', () => players.forEach(({ video, play }) => {
+    if (document.querySelector('dialog[open]')) video.pause(); else play();
+  }));
   if ('IntersectionObserver' in window && !saveData && !reduce) {
     const probe = document.createElement('video');
     const ext = probe.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') === 'probably' ? '.hevc.mp4' : '.mp4';
-    const startHero = () => loopVideo(document.querySelector('.hero-video'), ext, '0px');
-    if (document.readyState === 'complete') startHero(); else addEventListener('load', startHero, { once: true });
-    loopVideo(document.querySelector('.interlude-video'), '', '250px 0px');
+    const hero = loopVideo(document.querySelector('.hero-video'), ext, loaded, '0px');
+    loopVideo(document.querySelector('.interlude-video'), '', Promise.all([loaded, hero]), '200% 0px');
   }
+  // Photos below the fold start loading about two screens ahead (Safari waits much longer on its own),
+  // so the tiles and the gallery are ready before they scroll into view instead of appearing one by one.
+  if ('IntersectionObserver' in window) {
+    const ahead = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { entry.target.loading = 'eager'; ahead.unobserve(entry.target); }
+    }), { rootMargin: '200% 0px' });
+    document.querySelectorAll('main img[loading=lazy]').forEach(img => ahead.observe(img));
+  }
+  // The phone mask and the dialog photo are fetched once the page has settled.
+  loaded.then(() => setTimeout(warmForm, 2500));
   // Resort gallery: a mosaic of renders without captions; a click opens the image full screen.
   const gallery = document.querySelector('.resort-gallery');
   if (gallery) {
