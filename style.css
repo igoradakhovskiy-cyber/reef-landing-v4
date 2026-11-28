@@ -293,3 +293,13 @@ dialog:focus{outline:none}
 .lead-dialog .dialog-content{padding:14px 16px}
 .lead-dialog #lead-selection{margin-top:6px}
 }
+
+/* Enquiry sent: thank-you screen in place of the form (28.11.2026) */
+.lead-dialog .dialog-content.is-done{display:flex;flex-direction:column}
+.lead-dialog .dialog-content.is-done>:not(.lead-done){display:none}
+.lead-done{display:flex;flex-direction:column;justify-content:center;flex:1;outline:none}
+.lead-dialog .lead-done h2{font-size:38px;line-height:1.08;margin:12px 0 16px}
+.lead-done__text{font-size:15px;line-height:1.6;color:var(--muted);margin:0 0 28px!important;max-width:420px}
+.lead-done__back{align-self:flex-start;margin-top:16px;font-size:13px}
+.lf .button-full:disabled{opacity:.65}
+@media(max-width:600px){.lead-dialog .lead-done h2{font-size:30px}.lead-done__text{font-size:14px}}

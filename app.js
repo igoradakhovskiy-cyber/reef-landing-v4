@@ -123,7 +123,32 @@
   });
   // Enquiry form, fields and phone mask as in landing-v3: intl-tel-input with the country guessed from the IP
   // (cached for a week), strict number check, live re-validation after the first error. No messenger choice.
+  // Enquiries go to the Google Sheet «The Reef · Заявки с лендинга» through its Apps Script web app (the /exec address).
+  // While the address is empty the form says honestly that nothing was sent.
+  const LEADS_URL = 'https://script.google.com/macros/s/AKfycbxl3h4nm9hB8_vaYz-DWH2JznKNvJ5HOxbrDtpi2dyqqh3F_4-j4dIsbf_35EMG5X_SrQ/exec';
   const leadForm = el('lead-form');
+  if (!LEADS_URL) document.querySelector('#lead-dialog .preview-notice').hidden = false;
+  // Where the visitor came from: the first page of the visit with its ad tags, kept for the session (EN ↔ RU switch included).
+  const touch = (() => {
+    const keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid'];
+    const query = new URLSearchParams(location.search);
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('reef_touch') || 'null'); } catch (e) { /* storage blocked */ }
+    if (saved && !keys.some(k => query.get(k))) return saved;
+    const fresh = { page: location.href.split('#')[0].slice(0, 500), referrer: document.referrer.slice(0, 500) };
+    keys.forEach(k => { if (query.get(k)) fresh[k] = query.get(k).slice(0, 300); });
+    try { sessionStorage.setItem('reef_touch', JSON.stringify(fresh)); } catch (e) { /* ignore */ }
+    return fresh;
+  })();
+  const cookie = key => { const m = document.cookie.match(new RegExp('(?:^|; )' + key + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  // A plain-text POST needs no preflight; Apps Script answers with JSON. The thank-you screen shows only after
+  // the script confirms the row was written: any error, unreadable answer or lost connection asks to try again.
+  function sendLead(payload) {
+    return fetch(LEADS_URL, { method: 'POST', body: JSON.stringify(payload) })
+      .then(response => response.json())
+      .then(answer => { if (!answer.ok) throw new Error(answer.error || 'rejected'); });
+  }
   const phoneInput = leadForm.elements.phone_input;
   let iti = null;
   const geo = () => {
@@ -207,27 +232,81 @@
     const f = phoneInput.closest('.lf__field');
     if (f.classList.contains('is-invalid')) validate(f);
   });
-  // A valid enquiry fires the Meta Pixel Lead event once per phone number.
+  // A sent enquiry fires the Meta Pixel Lead event (once per phone number, with the lead ID as event ID).
   // Only the apartment type goes to Meta, never what the visitor typed.
-  let lastLead = '';
+  let lastLead = '', leadId = null, sending = false;
+  const submit = leadForm.querySelector('button[type=submit]');
+  const content = leadForm.closest('.dialog-content'), done = el('lead-done');
   leadForm.addEventListener('submit', event => {
     event.preventDefault();
-    // Preserve the owner's requested placeholder. Never send, log or store contact data.
     const status = el('form-status');
     status.hidden = true;
+    if (sending) return;
     if (leadForm.elements.website.value) return; // bot
     if (!validate()) {
       const first = leadForm.querySelector('.is-invalid input[name]');
       if (first) first.focus();
       return;
     }
-    const phone = (iti && iti.getNumber()) || phoneInput.value.replace(/\D/g, '');
-    if (window.fbq && phone !== lastLead) {
-      fbq('track', 'Lead', leadUnit ? { content_name: data.units[selected].name, content_category: 'apartment' } : { content_category: 'apartment' });
-      lastLead = phone;
+    if (!LEADS_URL) {
+      status.textContent = text('Nothing was sent. Sales enquiries are not connected in this preview.', 'Ничего не отправлено. В этой версии приём заявок пока не подключён.');
+      status.hidden = false;
+      return;
     }
-    status.textContent = text('Nothing was sent. Sales enquiries are not connected in this preview.', 'Ничего не отправлено. В этой версии приём заявок пока не подключён.');
-    status.hidden = false;
+    const utils = window.intlTelInput && window.intlTelInput.utils;
+    const phone = (iti && iti.getNumber()) || phoneInput.value.trim();
+    const shown = (iti && utils && iti.getNumber(utils.numberFormat.INTERNATIONAL)) || phone;
+    const unit = data.units[selected];
+    const place = opener && opener.closest('section[id], header');
+    leadId = leadId || newId(); // a retry after an error keeps the same ID
+    const payload = Object.assign({}, touch, {
+      lead_id: leadId,
+      name: leadForm.elements.name.value.trim(),
+      phone,
+      email: leadForm.elements.email.value.trim(),
+      purpose: leadForm.elements.purpose.value,
+      unit: leadUnit ? `${unit.name} · ${unit.area} m²` : '',
+      cta: [place ? (place.id || 'header') : '', opener ? opener.textContent.trim() : ''].filter(Boolean).join(': '),
+      lang: data.lang,
+      country: iti ? (iti.getSelectedCountryData().iso2 || '') : '',
+      fbp: cookie('_fbp'),
+      fbc: cookie('_fbc'),
+      website: ''
+    });
+    sending = true; submit.disabled = true;
+    const label = submit.firstChild.textContent;
+    submit.firstChild.textContent = text('Sending…', 'Отправляем…');
+    sendLead(payload).then(() => {
+      if (window.fbq && phone !== lastLead) {
+        fbq('track', 'Lead', leadUnit ? { content_name: unit.name, content_category: 'apartment' } : { content_category: 'apartment' }, { eventID: leadId });
+        lastLead = phone;
+      }
+      const first = payload.name.split(/\s+/)[0];
+      el('lead-done-title').textContent = text(`Thank you, ${first}.`, `Спасибо, ${first}.`);
+      el('lead-done-text').textContent = text(
+        `Our sales manager will contact you at ${shown} with prices and payment plans. Meanwhile, you can look through the project presentation.`,
+        `Менеджер отдела продаж свяжется с вами по номеру ${shown} и расскажет о ценах и вариантах оплаты. А пока можно посмотреть презентацию проекта.`);
+      content.style.minHeight = content.offsetHeight + 'px'; // the dialog keeps its size
+      content.classList.add('is-done');
+      done.hidden = false;
+      done.focus({ preventScroll: true });
+    }).catch(() => {
+      status.textContent = text('The enquiry was not sent. Please check your connection and try again.', 'Заявка не отправилась. Проверьте интернет и попробуйте ещё раз.');
+      status.hidden = false;
+    }).finally(() => {
+      sending = false; submit.disabled = false;
+      submit.firstChild.textContent = label;
+    });
+  });
+  done.querySelector('.lead-done__back').addEventListener('click', () => el('lead-dialog').close());
+  // After a sent enquiry the next opening shows an empty form again.
+  el('lead-dialog').addEventListener('close', () => {
+    if (!content.classList.contains('is-done')) return;
+    leadForm.reset(); leadId = null;
+    leadForm.querySelectorAll('.is-invalid').forEach(f => f.classList.remove('is-invalid'));
+    el('form-status').hidden = true;
+    content.classList.remove('is-done'); content.style.minHeight = '';
+    done.hidden = true;
   });
   function scrollState(){
     el('header').classList.toggle('scrolled',scrollY>20);
