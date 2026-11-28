@@ -223,3 +223,36 @@ tbody th>small{font-size:13px}
   .offer-strip>div>span{font-size:11px}
   .intro-grid>div>p:not(.lead){font-size:14px}
 }
+
+/* Arrow icon: SVG instead of U+2197, which iOS draws as an emoji (28.11.2026) */
+.ico-arrow{display:inline-block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:square;vertical-align:-.12em;flex:none}
+
+/* Enquiry form: fields, phone mask and validation from landing-v3, no messenger choice */
+.lf__field{margin:16px 0 0;border:0;padding:0;min-width:0}
+.dialog-content .lf__field>label,.dialog-content .lf__field legend{display:block;margin:0 0 8px;padding:0;font-size:14px;font-weight:500;color:#4a3d34}
+.lf__field>label span{font-weight:400;color:var(--muted)}
+.dialog-content .lf__field input[type=text],.dialog-content .lf__field input[type=email],.dialog-content .lf__field input[type=tel]{width:100%;height:52px;min-height:0;padding:0 16px;font:400 16px/1 var(--font);color:var(--ink);background:var(--white);border:1px solid #8c7f71;border-radius:2px;outline:2px solid transparent;outline-offset:-3px;transition:border-color .2s}
+.dialog-content .lf__field input::placeholder{color:#8c7f71}
+.dialog-content .lf__field input:hover{border-color:var(--ink)}
+.dialog-content .lf__field input:focus,.dialog-content .lf__field input:focus-visible{outline-color:var(--terra)}
+.dialog-content .lf__field.is-invalid input{border-color:#b3261e}
+.lf__err{display:none;margin-top:5px;font-size:13px;color:#b3261e}
+.lf__field.is-invalid .lf__err{display:block}
+.dialog-content .lf__msg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:16px 0 0}
+.dialog-content .lf__msg legend{grid-column:1/-1;float:left;width:100%}
+.dialog-content .lf__msg label{position:relative;cursor:pointer}
+.dialog-content .lf__msg input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.dialog-content .lf__msg span{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 8px;text-align:center;font-size:14px;font-weight:500;border:1px solid #b4a694;background:var(--white);color:var(--ink);transition:background-color .2s,color .2s,border-color .2s}
+.dialog-content .lf__msg label+label span{border-left:0}
+.dialog-content .lf__msg label:hover span{background:#ece5d8}
+.dialog-content .lf__msg input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.dialog-content .lf__msg input:focus-visible+span{outline:2px solid var(--terra);outline-offset:2px;position:relative;z-index:1}
+.lf__hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.lf .button-full{margin-top:24px}
+.lf .iti{width:100%;display:block}
+.lf .iti__selected-country{border-radius:2px 0 0 2px}
+.lf .iti--separate-dial-code .iti__selected-dial-code{font-size:16px;color:var(--ink)}
+.iti__dropdown-content{border-radius:2px;font-family:var(--font);border-color:#b4a694;z-index:5}
+.iti__search-input{font-size:16px;padding:8px 12px;font-family:var(--font)}
+.iti__country.iti__highlight{background-color:#ece5d8}
+@media(max-width:600px){.dialog-content .lf__msg span{font-size:13px;padding:0 4px}}

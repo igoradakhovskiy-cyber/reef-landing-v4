@@ -113,27 +113,93 @@
     });
     dialog.addEventListener('close',()=>{document.body.classList.remove('locked');if(opener)opener.focus();});
   });
-  // A valid enquiry (phone or email filled in) fires the Meta Pixel Lead event once per contact.
+  // Enquiry form, fields and phone mask as in landing-v3: intl-tel-input with the country guessed from the IP
+  // (cached for a week), strict number check, live re-validation after the first error. No messenger choice.
+  const leadForm = el('lead-form');
+  const phoneInput = leadForm.elements.phone_input;
+  let iti = null;
+  const geo = () => {
+    try {
+      const cached = JSON.parse(localStorage.getItem('reef_iso') || 'null');
+      if (cached && cached.iso && Date.now() - cached.t < 7 * 864e5) return Promise.resolve(cached.iso);
+    } catch (e) { /* storage blocked */ }
+    const save = iso => {
+      iso = String(iso || '').toLowerCase();
+      if (!/^[a-z]{2}$/.test(iso)) throw new Error('bad iso');
+      try { localStorage.setItem('reef_iso', JSON.stringify({ iso, t: Date.now() })); } catch (e) { /* ignore */ }
+      return iso;
+    };
+    const get = (url, key) => fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => save(j[key]));
+    return get('https://ipapi.co/json/', 'country_code').catch(() => get('https://get.geojs.io/v1/ip/country.json', 'country')).catch(() => null);
+  };
+  function phoneMask() {
+    if (iti || !window.intlTelInput) return;
+    iti = window.intlTelInput(phoneInput, {
+      initialCountry: 'auto',
+      geoIpLookup: ok => geo().then(iso => ok(iso || (ru ? 'ru' : 'gb'))),
+      separateDialCode: true,
+      strictMode: true,
+      countrySearch: true,
+      countryOrder: ru ? ['ru', 'kz', 'ae', 'de', 'gb', 'us', 'il', 'tr'] : ['gb', 'de', 'it', 'pl', 'za', 'ae', 'us', 'fr', 'nl', 'ke'],
+      autoPlaceholder: 'aggressive',
+      validationNumberType: null,
+      useFullscreenPopup: false, // the list must open inside the modal <dialog>, not under it
+      loadUtilsOnInit: 'https://cdn.jsdelivr.net/npm/intl-tel-input@24.8.2/build/js/utils.js'
+    });
+  }
+  el('lead-dialog').addEventListener('cancel', event => {
+    if (document.querySelector('.iti__dropdown-content:not(.iti__hide)')) event.preventDefault(); // Esc closes the country list first
+  });
+  document.querySelectorAll('[data-enquire]').forEach(button => button.addEventListener('click', phoneMask));
+  function validate(field) {
+    const fields = field ? [field] : [...leadForm.querySelectorAll('.lf__field')];
+    let ok = true;
+    fields.forEach(f => {
+      const name = f.querySelector('[name=name]'), email = f.querySelector('[name=email]'), tel = f.querySelector('[name=phone_input]');
+      let bad = false;
+      if (name) bad = name.value.trim().length < 2;
+      if (email) bad = email.value.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim());
+      if (tel) {
+        let v = iti && iti.isValidNumber();
+        if (v === null || v === undefined) v = tel.value.replace(/\D/g, '').length >= 7;
+        bad = !v;
+      }
+      f.classList.toggle('is-invalid', bad);
+      const input = name || email || tel;
+      if (input) input.setAttribute('aria-invalid', String(bad));
+      if (bad) ok = false;
+    });
+    return ok;
+  }
+  leadForm.addEventListener('input', event => {
+    const f = event.target.closest('.lf__field');
+    if (f && f.classList.contains('is-invalid')) validate(f);
+  });
+  phoneInput.addEventListener('countrychange', () => {
+    const f = phoneInput.closest('.lf__field');
+    if (f.classList.contains('is-invalid')) validate(f);
+  });
+  // A valid enquiry fires the Meta Pixel Lead event once per phone number.
   // Only the apartment type goes to Meta, never what the visitor typed.
   let lastLead = '';
-  el('lead-form').addEventListener('submit',event=>{
+  leadForm.addEventListener('submit', event => {
     event.preventDefault();
     // Preserve the owner's requested placeholder. Never send, log or store contact data.
-    const status=el('form-status');
-    const field=event.currentTarget.elements.contact;
-    const contact=field.value.trim();
-    const valid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) || contact.replace(/\D/g,'').length>=7;
-    field.setAttribute('aria-invalid',String(!valid));
-    if(!valid){
-      status.textContent=text('Please enter your phone number or email.','Укажите телефон или email.');
-      status.hidden=false; field.focus(); return;
+    const status = el('form-status');
+    status.hidden = true;
+    if (leadForm.elements.website.value) return; // bot
+    if (!validate()) {
+      const first = leadForm.querySelector('.is-invalid input[name]');
+      if (first) first.focus();
+      return;
     }
-    if(window.fbq && contact!==lastLead){
-      fbq('track','Lead',{content_name:data.units[selected].name,content_category:'apartment'});
-      lastLead=contact;
+    const phone = (iti && iti.getNumber()) || phoneInput.value.replace(/\D/g, '');
+    if (window.fbq && phone !== lastLead) {
+      fbq('track', 'Lead', { content_name: data.units[selected].name, content_category: 'apartment' });
+      lastLead = phone;
     }
-    status.textContent=text('Nothing was sent. Sales enquiries are not connected in this preview.','Ничего не отправлено. В этой версии приём заявок пока не подключён.');
-    status.hidden=false;
+    status.textContent = text('Nothing was sent. Sales enquiries are not connected in this preview.', 'Ничего не отправлено. В этой версии приём заявок пока не подключён.');
+    status.hidden = false;
   });
   function scrollState(){
     el('header').classList.toggle('scrolled',scrollY>20);
