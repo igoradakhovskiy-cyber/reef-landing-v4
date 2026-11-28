@@ -249,8 +249,8 @@
   // Background videos: wide cut on desktop, vertical cut on phones, paused off screen and behind dialogs.
   // Nothing is downloaded with reduced motion or Save-Data: the first frame stays underneath as a poster.
   // Each file is downloaded whole at low priority before it starts, so it never stalls mid-loop and does not
-  // hold up the photos. The hero goes first, after the page has loaded (HEVC where the browser decodes it
-  // natively, H.264 elsewhere); the sunset video follows when its block is within about two screens.
+  // hold up the photos. Order: the hero video after the page has loaded (HEVC where the browser decodes it
+  // natively, H.264 elsewhere), then every photo of the page in page order, then the sunset video.
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData = navigator.connection && navigator.connection.saveData;
   const phone = matchMedia('(max-width: 700px)');
@@ -261,6 +261,43 @@
     .catch(error => { delete files[url]; throw error; }));
   const loaded = new Promise(ok => document.readyState === 'complete' ? ok() : addEventListener('load', ok, { once: true }))
     .then(() => new Promise(ok => setTimeout(ok, 300)));
+  // Every photo of the page is fetched in the background once the first screen is ready (after the hero video,
+  // or 3 s after load at the latest), in page order, four at a time, so nothing is half drawn when the visitor
+  // scrolls to it. Not with Save-Data or on 2G/3G: there photos load as they come near the screen.
+  const net = navigator.connection || {};
+  const slowNet = !!net.saveData || /2g|3g/.test(net.effectiveType || '');
+  let photos = null;
+  function photosReady(after) {
+    if (photos) return photos;
+    if (slowNet) return (photos = Promise.resolve());
+    const start = Promise.race([after, loaded.then(() => new Promise(ok => setTimeout(ok, 3000)))]);
+    const all = start.then(() => new Promise(finish => {
+      const queue = [...document.querySelectorAll('img[loading=lazy]')];
+      let running = 0;
+      const next = () => {
+        if (!queue.length && !running) return finish();
+        while (running < 4 && queue.length) {
+          const img = queue.shift();
+          if (img.complete && img.naturalWidth) continue;
+          running++;
+          let settled = false;
+          const settle = () => { if (settled) return; settled = true; img.loading = 'eager'; running--; next(); };
+          // A detached copy picks the same file (the <source> for this screen, the same srcset and sizes) and puts it
+          // in the browser cache; the photo on the page then shows at once when it is reached.
+          const copy = new Image(), pic = img.parentElement.tagName === 'PICTURE' ? img.parentElement : null;
+          const source = pic && [...pic.querySelectorAll('source')].find(node => !node.media || matchMedia(node.media).matches);
+          copy.onload = copy.onerror = settle;
+          setTimeout(settle, 6000); // a stuck photo does not hold up the rest
+          if (source) { if (source.sizes) copy.sizes = source.sizes; copy.srcset = source.srcset; }
+          else { if (img.sizes) copy.sizes = img.sizes; if (img.srcset) copy.srcset = img.srcset; copy.src = img.getAttribute('src'); }
+        }
+        if (!queue.length && !running) finish();
+      };
+      next();
+    }));
+    // the sunset video never waits more than 8 s for the photos
+    return (photos = Promise.race([all, start.then(() => new Promise(ok => setTimeout(ok, 8000)))]));
+  }
   const players = [];
   function loopVideo(video, ext, after, ahead) {
     if (!video) return Promise.resolve();
@@ -300,8 +337,9 @@
     const probe = document.createElement('video');
     const ext = probe.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') === 'probably' ? '.hevc.mp4' : '.mp4';
     const hero = loopVideo(document.querySelector('.hero-video'), ext, loaded, '0px');
-    loopVideo(document.querySelector('.interlude-video'), '', Promise.all([loaded, hero]), '200% 0px');
+    loopVideo(document.querySelector('.interlude-video'), '', Promise.all([loaded, hero, photosReady(hero)]), '200% 0px');
   }
+  photosReady(loaded);
   // Photos below the fold start loading about two screens ahead (Safari waits much longer on its own),
   // so the tiles and the gallery are ready before they scroll into view instead of appearing one by one.
   if ('IntersectionObserver' in window) {
