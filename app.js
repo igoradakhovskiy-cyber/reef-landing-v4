@@ -126,9 +126,10 @@
   });
   // Enquiry form, fields and phone mask as in landing-v3: intl-tel-input with the country guessed from the IP
   // (cached for a week), strict number check, live re-validation after the first error. No messenger choice.
-  // Enquiries go to the Google Sheet «The Reef · Заявки с лендинга» through its Apps Script web app (the /exec address).
+  // Enquiries go to /api/lead (functions/api/lead.js on Cloudflare), which adds the visitor's IP and passes them to the
+  // Apps Script of the Google Sheet «The Reef · Заявки с лендинга»; the script saves the row and posts it to Telegram.
   // While the address is empty the form says honestly that nothing was sent.
-  const LEADS_URL = 'https://script.google.com/macros/s/AKfycbxl3h4nm9hB8_vaYz-DWH2JznKNvJ5HOxbrDtpi2dyqqh3F_4-j4dIsbf_35EMG5X_SrQ/exec';
+  const LEADS_URL = '/api/lead';
   const leadForm = el('lead-form');
   if (!LEADS_URL) document.querySelector('#lead-dialog .preview-notice').hidden = false;
   // Where the visitor came from: the first page of the visit with its ad tags, kept for the session (EN ↔ RU switch included).
@@ -145,12 +146,12 @@
   })();
   const cookie = key => { const m = document.cookie.match(new RegExp('(?:^|; )' + key + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
   const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  // A plain-text POST needs no preflight; Apps Script answers with JSON. The thank-you screen shows only after
-  // the script confirms the row was written: any error, unreadable answer or lost connection asks to try again.
+  // The thank-you screen shows only after the script confirms the row was written: any error, unreadable answer
+  // or lost connection asks to try again. A repeat of the same number within 15 minutes comes back as a duplicate.
   function sendLead(payload) {
-    return fetch(LEADS_URL, { method: 'POST', body: JSON.stringify(payload) })
+    return fetch(LEADS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       .then(response => response.json())
-      .then(answer => { if (!answer.ok) throw new Error(answer.error || 'rejected'); });
+      .then(answer => { if (!answer.ok) throw new Error(answer.error || 'rejected'); return answer; });
   }
   const phoneInput = leadForm.elements.phone_input;
   let iti = null;
@@ -279,8 +280,8 @@
     sending = true; submit.disabled = true;
     const label = submit.firstChild.textContent;
     submit.firstChild.textContent = text('Sending…', 'Отправляем…');
-    sendLead(payload).then(() => {
-      if (window.fbq && phone !== lastLead) {
+    sendLead(payload).then(answer => {
+      if (window.fbq && phone !== lastLead && !answer.duplicate) {
         fbq('track', 'Lead', leadUnit ? { content_name: unit.name, content_category: 'apartment' } : { content_category: 'apartment' }, { eventID: leadId });
         lastLead = phone;
       }
