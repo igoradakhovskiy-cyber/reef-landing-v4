@@ -7,7 +7,10 @@
   const usd = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(value);
   const money = value => Math.round(value * 100) / 100;
   let selected = 0, opener = null;
-  const dates = ru ? ['До конца февраля 2027','До 1 сентября 2027','Октябрь 2027','Январь 2028','Апрель 2028','Июль 2028','Октябрь 2028','Январь 2029','Апрель 2029','Июль 2029'] : ['By end of February 2027','By 1 September 2027','October 2027','January 2028','April 2028','July 2028','October 2028','January 2029','April 2029','July 2029'];
+  const dates = ru ? ['До конца февраля 2027','До 1 августа 2027','Октябрь 2027','Январь 2028','Апрель 2028','Июль 2028','Октябрь 2028','Январь 2029','Апрель 2029','Июль 2029'] : ['By end of February 2027','By 1 August 2027','October 2027','January 2028','April 2028','July 2028','October 2028','January 2029','April 2029','July 2029'];
+  // Each payment is 10% rounded to the dollar, as on the cards; the last one takes the rounding difference.
+  const tenthOf = unit => Math.round(unit.price / 10);
+  const paymentsOf = unit => dates.map((date, i) => i === dates.length - 1 ? unit.price - tenthOf(unit) * (dates.length - 1) : tenthOf(unit));
   function animate(node) {
     node.classList.remove('switching');
     requestAnimationFrame(() => node.classList.add('switching'));
@@ -15,19 +18,19 @@
   function chooseUnit(index, animateChange = true) {
     selected = Number(index);
     const unit = data.units[selected];
-    const tenth = money(unit.price / 10);
+    const tenth = tenthOf(unit), payments = paymentsOf(unit);
     el('payment-unit').value = selected;
     el('calc-total').textContent = usd(unit.price);
     el('calc-area').textContent = `${unit.area} m²`;
     ['payment-first','payment-second','payment-quarter'].forEach(id => el(id).textContent = usd(tenth));
-    el('first-balance').textContent = `${usd(money(tenth - 1000))} ${text('remaining after reservation','к доплате после брони')}`;
+    el('first-balance').textContent = `${usd(tenth - 1000)} ${text('remaining after the reservation','к доплате после брони')}`;
     el('monthly').textContent = `≈ ${usd(Math.floor(unit.price * .8 / 24 / 10) * 10)}`;
     el('all-payments').replaceChildren(...dates.map((date, i) => {
       const row = document.createElement('li');
       const label = document.createElement('span');
       label.textContent = `${String(i + 1).padStart(2,'0')} · ${date}`;
       const value = document.createElement('span');
-      value.textContent = usd(tenth);
+      value.textContent = usd(payments[i]);
       row.append(label, value); return row;
     }));
     el('lead-selection').textContent = `${unit.name} · ${unit.area} m² · ${text('from','от')} ${usd(unit.price)}`;
@@ -67,7 +70,7 @@
   el('payment-unit').addEventListener('change', event => chooseUnit(event.target.value));
   function schedule() {
     const unit = data.units[selected];
-    const amount = money(unit.price / 10);
+    const amount = tenthOf(unit), payments = paymentsOf(unit);
     const lines = [
       ['THE REEF',text('Illustrative payment schedule · Supplied presale terms, November 2026','Предварительный график платежей · Условия пресейла, ноябрь 2026')],
       [text('Apartment type','Тип апартамента'),unit.name],
@@ -77,7 +80,7 @@
       [text('When','Когда'),text('Payment, USD','Платёж, USD'),text('Note','Примечание')],
       [text('Now','Сейчас'),1000,text('Refundable reservation, credited towards first 10%','Возвратная бронь, входит в первые 10%')],
       [dates[0],money(amount - 1000),text('Remaining first payment after $1,000 reservation','Остаток первого взноса после брони $1 000')],
-      ...dates.slice(1).map(date=>[date,amount,'10%']),
+      ...dates.slice(1).map((date,i)=>[date,payments[i+1],'10%']),
       [text('Total paid incl. reservation','Всего включая бронь'),unit.price,'100%'],
       [],
       [text('Payments are quarterly, not monthly. Final terms are subject to the agreement.','Платежи квартальные, не ежемесячные. Итоговые условия определяются договором.')],
