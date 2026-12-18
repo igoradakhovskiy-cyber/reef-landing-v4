@@ -241,6 +241,27 @@
   let lastLead = '', leadId = null, sending = false;
   const submit = leadForm.querySelector('button[type=submit]');
   const content = leadForm.closest('.dialog-content'), done = el('lead-done');
+  // WhatsApp, option A (18.12.2026): wa.me opens a chat with the sales manager with the message already typed,
+  // the visitor only presses Send. The site sends nothing to WhatsApp itself.
+  const WA_NUMBER = '6282221621339'; // Ali, sales manager: +62 822-2162-1339
+  const waLink = message => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
+  const waGeneral = text(
+    'Hello! I’m on The Reef website and I’d like to know more about the apartments in Zanzibar. Could you please send me the prices and payment plans?',
+    'Здравствуйте! Пишу с сайта The Reef, хочу узнать подробнее о квартирах на Занзибаре. Пришлите, пожалуйста, цены и варианты рассрочки.');
+  const waAfterLead = (name, unit, purpose) => {
+    const why = (ru ? { live: 'для жизни', rent: 'для инвестиций', both: 'для жизни и инвестиций' }
+      : { live: 'as a home', rent: 'as an investment', both: 'as a home and an investment' })[purpose] || '';
+    const what = unit ? text(`the ${unit.name} (${unit.area} m²)`, `«${unit.name}» (${String(unit.area).replace('.', ',')} м²)`) : text('an apartment', 'квартира');
+    return text(
+      `Hello! My name is ${name}, I’m writing about my request on The Reef website. I’m interested in ${what} ${why}. Could you please send me the prices and payment plans?`,
+      `Здравствуйте! Меня зовут ${name}, пишу по заявке с сайта The Reef. Интересует ${what} ${why}. Пришлите, пожалуйста, цены и варианты рассрочки.`
+    ).replace(/ +\./g, '.');
+  };
+  document.querySelectorAll('[data-wa]').forEach(link => {
+    if (link.id !== 'lead-done-wa') link.href = waLink(waGeneral);
+    // Shows up in Meta Events Manager as Contact; nothing the visitor typed goes to Meta.
+    link.addEventListener('click', () => { if (window.fbq) fbq('track', 'Contact', { content_category: 'whatsapp', content_name: link.dataset.wa }); });
+  });
   leadForm.addEventListener('submit', event => {
     event.preventDefault();
     const status = el('form-status');
@@ -288,8 +309,9 @@
       const first = payload.name.split(/\s+/)[0];
       el('lead-done-title').textContent = text(`Thank you, ${first}.`, `Спасибо, ${first}.`);
       el('lead-done-text').textContent = text(
-        `Our sales manager will contact you at ${shown} with prices and payment plans. Meanwhile, you can look through the project presentation.`,
-        `Менеджер отдела продаж свяжется с вами по номеру ${shown} и расскажет о ценах и вариантах оплаты. А пока можно посмотреть презентацию проекта.`);
+        `Our sales manager will contact you at ${shown} with prices and payment plans. Prefer WhatsApp? Write to us now: the text is already typed for you.`,
+        `Менеджер отдела продаж свяжется с вами по номеру ${shown} и расскажет о ценах и вариантах оплаты. Удобнее в WhatsApp? Напишите нам сразу: текст уже набран за вас.`);
+      el('lead-done-wa').href = waLink(waAfterLead(payload.name, leadUnit ? unit : null, payload.purpose));
       content.style.minHeight = content.offsetHeight + 'px'; // the dialog keeps its size
       content.classList.add('is-done');
       done.hidden = false;

@@ -303,3 +303,15 @@ dialog:focus{outline:none}
 .lead-done__back{align-self:flex-start;margin-top:16px;font-size:13px}
 .lf .button-full:disabled{opacity:.65}
 @media(max-width:600px){.lead-dialog .lead-done h2{font-size:30px}.lead-done__text{font-size:14px}}
+
+/* WhatsApp, option A (18.12.2026): wa.me with a ready message, the visitor presses Send. Mobile bar + thank-you screen */
+.ico-wa{display:inline-block;width:1em;height:1em;fill:currentColor;flex:none}
+.mobile-cta{gap:8px}
+.mobile-cta>div{margin-right:auto;min-width:0}
+.mobile-cta__wa{display:flex;align-items:center;justify-content:center;flex:none;width:45px;height:45px;background:#25d366;color:#fff;font-size:25px;transition:background .25s}
+.mobile-cta__wa:hover,.mobile-cta__wa:active{background:#1ebe5b}
+@media(max-width:359px){.mobile-cta{padding-left:12px;padding-right:12px}.mobile-cta .button{gap:12px;padding-left:14px;padding-right:14px}}
+.lead-done .button+.button{margin-top:10px}
+.lead-done__wa .ico-wa{font-size:21px;color:#25d366;transition:color .25s}
+.lead-done__wa:hover .ico-wa{color:#fff}
+.lead-done__deck:hover{color:var(--paper)}
