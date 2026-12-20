@@ -195,14 +195,14 @@
       countrySearch: true,
       countryOrder: ru ? ['ru', 'kz', 'ae', 'de', 'gb', 'us', 'il', 'tr'] : ['gb', 'de', 'it', 'pl', 'za', 'ae', 'us', 'fr', 'nl', 'ke'],
       autoPlaceholder: 'aggressive',
-      // Mobile or landline (the form offers a call): with null (any type) strictMode and isValidNumber() let through
-      // e.g. 10 digits for +380, where real numbers have 9
-      validationNumberType: 'FIXED_LINE_OR_MOBILE',
+      // WhatsApp only, so mobile numbers only: max length by the mobile plan (null = any type let through e.g. 10 digits
+      // for +380, where real numbers have 9); validity is checked in validate()
+      validationNumberType: 'MOBILE',
       useFullscreenPopup: false, // the list must open inside the modal <dialog>, not under it
       loadUtilsOnInit: 'https://cdn.jsdelivr.net/npm/intl-tel-input@24.8.2/build/js/utils.js'
     });
     // strictMode in intl-tel-input 24 only filters key presses. Paste, autofill and Android keyboards (key "Unidentified")
-    // can still overfill the number, so after any input trim the national part to the country's maximum.
+    // can still overfill the number, so after any input trim the national part to the country's mobile maximum.
     phoneInput.addEventListener('input', () => {
       const utils = window.intlTelInput.utils, max = iti.maxCoreNumberLength;
       if (!utils || !max || phoneInput.value.includes('+')) return;
@@ -232,7 +232,9 @@
       if (name) bad = name.value.trim().length < 2;
       if (email) bad = email.value.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim());
       if (tel) {
-        let v = iti && iti.isValidNumber();
+        // isValidNumber() in intl-tel-input 24 only checks the length; check the real numbering plan and require a mobile
+        let v = iti && iti.isValidNumberPrecise();
+        if (v) { const t = iti.getNumberType(), types = window.intlTelInput.utils.numberType; v = t === types.MOBILE || t === types.FIXED_LINE_OR_MOBILE; }
         if (v === null || v === undefined) v = tel.value.replace(/\D/g, '').length >= 7;
         bad = !v;
       }
