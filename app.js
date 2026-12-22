@@ -294,7 +294,7 @@
   const content = leadForm.closest('.dialog-content'), done = el('lead-done');
   // WhatsApp, option A (18.12.2026): wa.me opens a chat with the sales manager with the message already typed,
   // the visitor only presses Send. The site sends nothing to WhatsApp itself.
-  const WA_NUMBER = '6282221621339'; // Ali, sales manager: +62 822-2162-1339
+  const WA_NUMBER = '17018880426'; // sales WhatsApp: +1 701 888 0426, since 22.12.2026
   const waLink = message => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
   const waGeneral = text(
     'Hello! I’m on The Reef website and I’d like to know more about the apartments in Zanzibar. Could you please send me the prices and payment plans?',
